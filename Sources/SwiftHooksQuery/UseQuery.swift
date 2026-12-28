@@ -45,8 +45,9 @@ public struct UseQuery<Value: Sendable>: DynamicProperty {
     public var error: (any Error)? { entry.error }
 
     /// データを取得してキャッシュに書き込む
-    /// `cachePolicy` に従い、不要な fetch をスキップする
-    public func fetch(_ fetcher: @Sendable () async throws -> Value) async {
+    /// `cachePolicy` に従い、不要な fetch をスキップする。
+    /// `fetcher` は hook と同じ MainActor で動くので、`@Injected` の依存をそのまま使える
+    public func fetch(_ fetcher: @MainActor () async throws -> Value) async {
         switch cachePolicy {
         case .cacheOnly:
             return
@@ -62,7 +63,7 @@ public struct UseQuery<Value: Sendable>: DynamicProperty {
 
     /// `cachePolicy` にかかわらず取り直す
     /// 引っ張って更新するときや、変わったとわかっているときに使う
-    public func refetch(_ fetcher: @Sendable () async throws -> Value) async {
+    public func refetch(_ fetcher: @MainActor () async throws -> Value) async {
         await entry.load(fetcher)
     }
 

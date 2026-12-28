@@ -24,7 +24,7 @@ public final class QueryEntry<Value: Sendable> {
     init() {}
 
     /// 取得して書き込む。先に始めた取得があとから終わっても、新しい結果を古い結果で戻さない
-    func load(_ fetcher: @Sendable () async throws -> Value) async {
+    func load(_ fetcher: @MainActor () async throws -> Value) async {
         lastStarted += 1
         let order = lastStarted
         loadingCount += 1

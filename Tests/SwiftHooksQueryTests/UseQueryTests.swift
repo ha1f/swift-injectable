@@ -288,7 +288,7 @@ struct UseQueryUpdateTests {
         await withTestInjection(configure: { store in _ = store.queryCache }) {
             let query = UseQuery(\.numbers)
             await query.fetch {
-                await query.update([2])
+                query.update([2])
                 return [1]
             }
             #expect(query.data == [2])
@@ -302,7 +302,7 @@ struct UseQueryUpdateTests {
             let query = UseQuery(\.numbers, cachePolicy: .networkOnly)
             await query.fetch {
                 await query.fetch { [2] }
-                #expect(await query.isLoading)
+                #expect(query.isLoading)
                 return [1]
             }
             #expect(query.data == [2])
