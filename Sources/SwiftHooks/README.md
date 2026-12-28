@@ -97,8 +97,32 @@ extension UseCounter: DynamicProperty {}
 | `var x: T = value` (without `@HookState`) | そのまま（サードパーティ property wrapper 等に対応） |
 | `var x: T { ... }` (computed) | そのまま |
 | `let x = SomeHook()` | そのまま (sub-hook, SwiftUI が管理) |
+| `let x: T`（値なし） | そのまま。生成される `init` の引数になる |
 | `@Injected var x` | そのまま |
 | `func ...` | そのまま (`nonmutating set` で mutation 可能) |
+
+## 引数を受け取る
+
+React の `useArticle(id)` のように、使う側から値を受け取れる。値のない `let` と `var` は、生成される `init` の引数になる:
+
+```swift
+@Hook
+struct UseArticle {
+    let id: Int
+    let query: UseQuery<Article>
+    @HookState var isExpanded: Bool = false
+}
+```
+
+引数からほかの property を組み立てるときは、extension に `init` を足す:
+
+```swift
+extension UseArticle {
+    init(_ id: Int) {
+        self.init(id: id, query: UseQuery(\.[article: id]))
+    }
+}
+```
 
 ## 制約
 

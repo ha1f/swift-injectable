@@ -14,6 +14,15 @@ import SwiftUI
 ///     func increment() { count += 1 }
 /// }
 /// ```
+/// 値のない `let` と `var` は、React の hook の引数のように、生成される init で受け取る:
+/// ```swift
+/// @Hook
+/// struct UseArticle {
+///     let id: Int
+///     @HookState var isExpanded: Bool = false
+/// }
+/// let article = UseArticle(id: 1)
+/// ```
 @attached(member, names: named(Storage), named(hookStorage), named(binding), named(init), arbitrary)
 @attached(memberAttribute)
 @attached(extension, conformances: DynamicProperty)

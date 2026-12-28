@@ -22,6 +22,7 @@ extension HookMacro: MemberMacro {
         warnStateProperties(in: declaration, context: context)
 
         let storedVars = extractStoredVars(from: declaration, in: context)
+        let arguments = extractArguments(from: declaration)
 
         // stored var がなければ Storage は生成しない
         if storedVars.isEmpty {
@@ -96,14 +97,18 @@ extension HookMacro: MemberMacro {
             }
             """
 
-        // init（private なプロパティはパラメータから除外）
-        let hookInitParams = publicVars.map { sv in
+        // init（Swift の memberwise init と同じで、値のない let と var は先に受け取る。
+        // private な @HookState はパラメータから除外）
+        let argumentParams = arguments.map { "        \($0.name): \($0.type)" }
+        let stateParams = publicVars.map { sv in
             if let defaultValue = sv.defaultValue {
                 return "        \(sv.name): \(sv.type) = \(defaultValue)"
             } else {
                 return "        \(sv.name): \(sv.type)"
             }
-        }.joined(separator: ",\n")
+        }
+        let hookInitParams = (argumentParams + stateParams).joined(separator: ",\n")
+        let argumentInits = arguments.map { "    self.\($0.name) = \($0.name)" }
 
         // init accessor で初期化されるダミーバッキングストレージの初期化
         let dummyInitsPublic = publicVars.map {
@@ -112,7 +117,7 @@ extension HookMacro: MemberMacro {
         let dummyInitsPrivate = privateVars.map {
             "    self.\($0.name) = \($0.defaultValue!)"
         }
-        let dummyInits = (dummyInitsPublic + dummyInitsPrivate).joined(separator: "\n")
+        let dummyInits = (argumentInits + dummyInitsPublic + dummyInitsPrivate).joined(separator: "\n")
 
         let storageInitArgs = publicVars.map {
             "            \($0.name): \($0.name)"
@@ -296,6 +301,38 @@ private func extractStoredVars(
         }
 
         return StoredVarInfo(name: name, type: type, defaultValue: defaultValue, accessModifier: accessModifier)
+    }
+}
+
+/// 生成する init で受け取る、値のない stored property（`let id: Int` など）
+private struct ArgumentInfo {
+    let name: String
+    let type: String
+}
+
+/// 値のない `let` と `var` を抽出する。
+/// 属性の付いたもの（`@Injected`、`@HookState` など）は、それぞれの仕組みが初期化するので除く
+private func extractArguments(from declaration: some DeclGroupSyntax) -> [ArgumentInfo] {
+    declaration.memberBlock.members.flatMap { member -> [ArgumentInfo] in
+        guard let varDecl = member.decl.as(VariableDeclSyntax.self),
+              varDecl.attributes.isEmpty,
+              !varDecl.modifiers.contains(where: { ["static", "lazy"].contains($0.name.text) }) else {
+            return []
+        }
+        return varDecl.bindings.compactMap { binding in
+            guard binding.accessorBlock == nil,
+                  binding.initializer == nil,
+                  let type = binding.typeAnnotation?.type,
+                  let pattern = binding.pattern.as(IdentifierPatternSyntax.self) else {
+                return nil
+            }
+            // 関数を受け取って保持するには @escaping が要る
+            let escaping = type.is(FunctionTypeSyntax.self) || type.is(AttributedTypeSyntax.self) ? "@escaping " : ""
+            return ArgumentInfo(
+                name: pattern.identifier.trimmedDescription,
+                type: escaping + type.trimmedDescription
+            )
+        }
     }
 }
 

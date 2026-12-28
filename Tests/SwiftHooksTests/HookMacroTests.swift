@@ -686,6 +686,80 @@ final class HookMacroTests: XCTestCase {
         )
     }
 
+    // MARK: - 値のない let と var は init で受け取る
+
+    func testArguments() {
+        assertMacroExpansion(
+            """
+            @Hook
+            struct UseArticle {
+                private let id: Int
+                let onRead: () -> Void
+                let query = UseQuery()
+                static let limit: Int = 3
+                @Injected var server: Server
+                @HookState var isExpanded: Bool = false
+            }
+            """,
+            expandedSource: """
+            struct UseArticle {
+                private let id: Int
+                let onRead: () -> Void
+                let query = UseQuery()
+                static let limit: Int = 3
+                @Injected var server: Server
+                var isExpanded: Bool {
+                    @storageRestrictions(initializes: _hook_backing_isExpanded)
+                    init(initialValue) {
+                        _hook_backing_isExpanded = initialValue
+                    }
+                    get {
+                        hookStorage.isExpanded
+                    }
+                    nonmutating set {
+                        hookStorage.isExpanded = newValue
+                    }
+                }
+
+                private var _hook_backing_isExpanded: Bool
+
+                @Observable
+                final class Storage {
+                    var isExpanded: Bool
+                    init(
+                        isExpanded: Bool
+                    ) {
+                            self.isExpanded = isExpanded
+                    }
+                }
+
+                @SwiftUI.State private var hookStorage: Storage
+
+                var binding: SwiftUI.Binding<Storage> {
+                    $hookStorage
+                }
+
+                init(
+                        id: Int,
+                        onRead: @escaping () -> Void,
+                        isExpanded: Bool = false
+                ) {
+                    self.id = id
+                    self.onRead = onRead
+                    self.isExpanded = isExpanded
+                    _hookStorage = SwiftUI.State(initialValue: Storage(
+                            isExpanded: isExpanded
+                    ))
+                }
+            }
+
+            extension UseArticle: DynamicProperty {
+            }
+            """,
+            macros: testMacros
+        )
+    }
+
     // MARK: - @HookState なしの var は無視される
 
     func testPlainVarIsIgnored() {
