@@ -23,7 +23,18 @@ import SwiftUI
 /// }
 /// let article = UseArticle(id: 1)
 /// ```
-@attached(member, names: named(Storage), named(hookStorage), named(binding), named(init), arbitrary)
+///
+/// 子の View と状態を分け合うときは、hook ではなく `storage` を渡す。
+/// hook は中に `@State` を持つので、そのまま渡すと子で別の状態になる:
+/// ```swift
+/// struct CounterLabel: View {
+///     let counter: UseCounter.Storage
+///     var body: some View { Text("\(counter.count)") }
+/// }
+///
+/// CounterLabel(counter: hook.storage)
+/// ```
+@attached(member, names: named(Storage), named(hookStorage), named(storage), named(binding), named(init), arbitrary)
 @attached(memberAttribute)
 @attached(extension, conformances: DynamicProperty)
 public macro Hook() = #externalMacro(

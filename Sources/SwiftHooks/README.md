@@ -53,6 +53,20 @@ struct FeatureView: View {
 }
 ```
 
+### 子の View と状態を分け合う
+
+hook ではなく `storage` を渡す。hook は中に `@State` を持つので、そのまま渡すと子で別の状態になる。
+
+```swift
+struct CounterLabel: View {
+    let counter: UseCounter.Storage
+
+    var body: some View { Text("\(counter.count)") }
+}
+
+CounterLabel(counter: hook.storage)
+```
+
 ## `@Hook` が生成するコード
 
 ```swift
@@ -81,6 +95,8 @@ struct UseCounter {
     }
 
     @SwiftUI.State private var hookStorage: Storage
+
+    var storage: Storage { hookStorage }
 
     init(count: Int = 0) {
         _hookStorage = SwiftUI.State(initialValue: Storage(count: count))

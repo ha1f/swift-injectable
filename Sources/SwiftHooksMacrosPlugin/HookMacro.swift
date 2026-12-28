@@ -97,6 +97,14 @@ extension HookMacro: MemberMacro {
             }
             """
 
+        // 子の View に状態を渡すための storage プロパティ。同じ名前の @HookState か引数があれば、そちらを優先する
+        let names = storedVars.map(\.name) + arguments.map(\.name)
+        let storageAccessor: [DeclSyntax] = names.contains("storage") ? [] : ["""
+            \(raw: accessLevel)var storage: Storage {
+                hookStorage
+            }
+            """]
+
         // init（Swift の memberwise init と同じで、値のない let と var は先に受け取る。
         // private な @HookState はパラメータから除外）
         let argumentParams = arguments.map { "        \($0.name): \($0.type)" }
@@ -134,7 +142,7 @@ extension HookMacro: MemberMacro {
             }
             """
 
-        return [storageDecl, storageProperty, bindingProperty, hookInit]
+        return [storageDecl, storageProperty, bindingProperty] + storageAccessor + [hookInit]
     }
 }
 
