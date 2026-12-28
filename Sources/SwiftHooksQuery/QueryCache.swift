@@ -27,6 +27,11 @@ public final class QueryEntry<Value: Sendable> {
         isLoading = false
     }
 
+    /// 取得をやめたとき。失敗ではないので、data と error は変えない
+    func stopLoading() {
+        isLoading = false
+    }
+
     func fail(_ error: any Error) {
         self.error = error
         isLoading = false
@@ -39,13 +44,38 @@ public final class QueryEntry<Value: Sendable> {
 /// キーごとに `QueryEntry` を1つ保持し、複数の `UseQuery` 間でデータを共有する
 @MainActor
 public final class QueryCache {
-    private var entries: [ObjectIdentifier: Any] = [:]
+    /// キーの型と、同じ型の中で見分ける値の組
+    private struct EntryID: Hashable {
+        let key: ObjectIdentifier
+        let id: AnyHashable?
+    }
+
+    private var entries: [EntryID: Any] = [:]
 
     public nonisolated init() {}
 
     /// キーに対応する QueryEntry を取得する（なければ作成）
     public func entry<K: QueryKey>(for key: K.Type) -> QueryEntry<K.Value> {
-        let id = ObjectIdentifier(key)
+        entry(for: key, entryID: EntryID(key: ObjectIdentifier(key), id: nil))
+    }
+
+    /// 同じキーの中で、`id` ごとに別の QueryEntry を取得する（なければ作成）
+    ///
+    /// 記事ごと、ユーザーごとのように、同じ形のデータがいくつもあるときに使う。
+    /// subscript を生やすと、`UseQuery(\.[article: 1])` のように KeyPath で指定できる
+    ///
+    /// ```swift
+    /// extension QueryCache {
+    ///     subscript(article id: Int) -> QueryEntry<Article> {
+    ///         entry(for: ArticleQueryKey.self, id: id)
+    ///     }
+    /// }
+    /// ```
+    public func entry<K: QueryKey>(for key: K.Type, id: some Hashable) -> QueryEntry<K.Value> {
+        entry(for: key, entryID: EntryID(key: ObjectIdentifier(key), id: AnyHashable(id)))
+    }
+
+    private func entry<K: QueryKey>(for key: K.Type, entryID id: EntryID) -> QueryEntry<K.Value> {
         if let existing = entries[id] as? QueryEntry<K.Value> {
             return existing
         }

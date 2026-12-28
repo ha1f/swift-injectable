@@ -60,6 +60,13 @@ public struct UseQuery<Value: Sendable>: DynamicProperty {
         }
     }
 
+    /// 取り直さずに、キャッシュのデータを書き換える
+    /// 書き込みの返事に新しい値が入っているときや、続きを読み足すときに使う
+    public func update(_ value: Value) {
+        entry.data = value
+        entry.error = nil
+    }
+
     /// キャッシュを無効化してデータをクリアする
     public func invalidate() {
         entry.data = nil
@@ -72,7 +79,12 @@ public struct UseQuery<Value: Sendable>: DynamicProperty {
             let result = try await fetcher()
             entry.succeed(result)
         } catch {
-            entry.fail(error)
+            // 画面が閉じて Task が取り消されただけなら、エラーとして見せない
+            if Task.isCancelled || error is CancellationError {
+                entry.stopLoading()
+            } else {
+                entry.fail(error)
+            }
         }
     }
 }

@@ -58,6 +58,36 @@ struct TodoListView: View {
 }
 ```
 
+## 同じ形のデータを ID ごとに持つ
+
+記事ごと、ユーザーごとのように、同じ `QueryKey` のデータがいくつもあるときは、`entry(for:id:)` で分ける。`QueryCache` に subscript を生やすと、`KeyPath` で指定できる:
+
+```swift
+private enum ArticleQueryKey: QueryKey {
+    typealias Value = Article
+}
+
+extension QueryCache {
+    subscript(article id: Int) -> QueryEntry<Article> {
+        entry(for: ArticleQueryKey.self, id: id)
+    }
+}
+
+let query = UseQuery(\.[article: 1])
+```
+
+## キャッシュを書き換える
+
+書き込みの返事に新しい値が入っているときは、取り直さずに `update` で書き換える:
+
+```swift
+func rename(_ title: String) async throws {
+    query.update(try await repository.rename(id: id, title: title))
+}
+```
+
+`fetch` の途中で `Task` が取り消されたときは、`isLoading` だけを戻し、`data` と `error` は変えない。
+
 ## キャッシュポリシー
 
 | ポリシー | 動作 |
@@ -88,7 +118,7 @@ await withTestInjection(configure: { store in
 | `QueryEntry<Value>` | `@Observable` なクエリ結果コンテナ。`data` / `isLoading` / `error` を管理 |
 | `QueryCache` | キーごとに `QueryEntry` を保持するキャッシュストア |
 | `QueryCachePolicy` | キャッシュポリシー enum |
-| `UseQuery<Value>` | クエリキャッシュにアクセスする `DynamicProperty`。`fetch` / `invalidate` メソッドを提供 |
+| `UseQuery<Value>` | クエリキャッシュにアクセスする `DynamicProperty`。`fetch` / `update` / `invalidate` メソッドを提供 |
 | `InjectionStore.queryCache` | `withTestInjection` 内でキャッシュにアクセスするためのプロパティ |
 
 ## 内部動作
