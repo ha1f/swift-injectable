@@ -19,7 +19,7 @@ import SwiftUI
 /// ```
 @MainActor
 public struct UseQuery<Value: Sendable>: DynamicProperty {
-    @Injected(default: QueryCache()) var cacheRepository: QueryCache
+    @Injected(default: QueryCache.shared) var cacheRepository: QueryCache
     private let keyPath: KeyPath<QueryCache, QueryEntry<Value>>
     private let cachePolicy: QueryCachePolicy
 
@@ -45,34 +45,37 @@ public struct UseQuery<Value: Sendable>: DynamicProperty {
     public var error: (any Error)? { entry.error }
 
     /// データを取得してキャッシュに書き込む
-    /// `cachePolicy` に従い、不要な fetch をスキップする
-    public func fetch(_ fetcher: @Sendable () async throws -> Value) async {
+    /// `cachePolicy` に従い、不要な fetch をスキップする。
+    /// `fetcher` は hook と同じ MainActor で動くので、`@Injected` の依存をそのまま使える
+    public func fetch(_ fetcher: @MainActor () async throws -> Value) async {
         switch cachePolicy {
         case .cacheOnly:
             return
         case .cacheFirst:
             if entry.data != nil { return }
-            await performFetch(fetcher)
+            await entry.load(fetcher)
         case .networkOnly:
-            await performFetch(fetcher)
+            await entry.load(fetcher)
         case .cacheAndNetwork:
-            await performFetch(fetcher)
+            await entry.load(fetcher)
         }
+    }
+
+    /// `cachePolicy` にかかわらず取り直す
+    /// 引っ張って更新するときや、変わったとわかっているときに使う
+    public func refetch(_ fetcher: @MainActor () async throws -> Value) async {
+        await entry.load(fetcher)
+    }
+
+    /// 取り直さずに、キャッシュのデータを書き換える
+    /// 書き込みの返事に新しい値が入っているときや、続きを読み足すときに使う。
+    /// 途中の fetch の結果は、これより古いので捨てる
+    public func update(_ value: Value) {
+        entry.replace(with: value)
     }
 
     /// キャッシュを無効化してデータをクリアする
     public func invalidate() {
-        entry.data = nil
-        entry.error = nil
-    }
-
-    private func performFetch(_ fetcher: @Sendable () async throws -> Value) async {
-        entry.startLoading()
-        do {
-            let result = try await fetcher()
-            entry.succeed(result)
-        } catch {
-            entry.fail(error)
-        }
+        entry.replace(with: nil)
     }
 }

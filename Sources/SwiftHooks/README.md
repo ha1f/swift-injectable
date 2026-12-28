@@ -53,6 +53,20 @@ struct FeatureView: View {
 }
 ```
 
+### 子の View と状態を分け合う
+
+hook ではなく `storage` を渡す。hook は中に `@State` を持つので、そのまま渡すと子で別の状態になる。
+
+```swift
+struct CounterLabel: View {
+    let counter: UseCounter.Storage
+
+    var body: some View { Text("\(counter.count)") }
+}
+
+CounterLabel(counter: hook.storage)
+```
+
 ## `@Hook` が生成するコード
 
 ```swift
@@ -82,6 +96,8 @@ struct UseCounter {
 
     @SwiftUI.State private var hookStorage: Storage
 
+    var storage: Storage { hookStorage }
+
     init(count: Int = 0) {
         _hookStorage = SwiftUI.State(initialValue: Storage(count: count))
     }
@@ -97,8 +113,32 @@ extension UseCounter: DynamicProperty {}
 | `var x: T = value` (without `@HookState`) | そのまま（サードパーティ property wrapper 等に対応） |
 | `var x: T { ... }` (computed) | そのまま |
 | `let x = SomeHook()` | そのまま (sub-hook, SwiftUI が管理) |
+| `let x: T`（値なし） | そのまま。生成される `init` の引数になる |
 | `@Injected var x` | そのまま |
 | `func ...` | そのまま (`nonmutating set` で mutation 可能) |
+
+## 引数を受け取る
+
+React の `useArticle(id)` のように、使う側から値を受け取れる。値のない `let` と `var` は、生成される `init` の引数になる:
+
+```swift
+@Hook
+struct UseArticle {
+    let id: Int
+    let query: UseQuery<Article>
+    @HookState var isExpanded: Bool = false
+}
+```
+
+引数からほかの property を組み立てるときは、extension に `init` を足す:
+
+```swift
+extension UseArticle {
+    init(_ id: Int) {
+        self.init(id: id, query: UseQuery(\.[article: id]))
+    }
+}
+```
 
 ## 制約
 

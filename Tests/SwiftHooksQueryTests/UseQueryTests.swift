@@ -13,7 +13,19 @@ private enum StringQueryKey: QueryKey {
     typealias Value = String
 }
 
+private enum NameQueryKey: QueryKey {
+    typealias Value = String
+}
+
 extension QueryCache {
+    subscript(name id: Int) -> QueryEntry<String> {
+        entry(for: NameQueryKey.self, id: id)
+    }
+
+    var city: QueryEntry<String> { entry() }
+    var country: QueryEntry<String> { entry() }
+    subscript(city id: Int) -> QueryEntry<String> { entry(id: id) }
+
     var numbers: QueryEntry<[Int]> {
         entry(for: NumbersQueryKey.self)
     }
@@ -191,5 +203,117 @@ struct QueryCacheSharingTests {
             #expect(numbersQuery.data == [1, 2, 3])
             #expect(textQuery.data == "hello")
         }
+    }
+}
+
+// MARK: - ID ごとのキャッシュ
+
+@Suite("ID ごとの QueryCache テスト")
+@MainActor
+struct QueryCacheIDTests {
+
+    @Test("同じ ID は同じキャッシュを共有し、違う ID は独立している")
+    func entriesByID() async {
+        await withTestInjection(configure: { store in _ = store.queryCache }) {
+            let first = UseQuery(\.[name: 1])
+            let sameAsFirst = UseQuery(\.[name: 1])
+            let second = UseQuery(\.[name: 2])
+
+            await first.fetch { "one" }
+
+            #expect(sameAsFirst.data == "one")
+            #expect(second.data == nil)
+        }
+    }
+
+    @Test("QueryKey を作らなくても、書いた場所と ID で見分ける")
+    func entriesByCaller() {
+        let cache = QueryCache()
+        #expect(cache.city === cache.city)
+        #expect(cache.city !== cache.country)
+        #expect(cache[city: 1] === cache[city: 1])
+        #expect(cache[city: 1] !== cache[city: 2])
+    }
+
+    @Test("ID なしの entry とは別になる")
+    func entryWithoutID() {
+        let cache = QueryCache()
+        #expect(cache.entry(for: NameQueryKey.self) !== cache[name: 1])
+    }
+}
+
+// MARK: - 書き換えと取り消し
+
+@Suite("UseQuery の書き換えと取り消しのテスト")
+@MainActor
+struct UseQueryUpdateTests {
+
+    @Test("update: データが替わり、前のエラーが消える")
+    func update() async {
+        await withTestInjection(configure: { store in _ = store.queryCache }) {
+            let query = UseQuery(\.numbers)
+            await query.fetch { throw URLError(.badURL) }
+            query.update([1])
+            #expect(query.data == [1])
+            #expect(query.error == nil)
+        }
+    }
+
+    @Test("取り消された fetch はエラーにしない")
+    func cancelledFetch() async {
+        await withTestInjection(configure: { store in
+            store.queryCache.numbers.data = [1]
+        }) {
+            let query = UseQuery(\.numbers, cachePolicy: .networkOnly)
+            await query.fetch { throw CancellationError() }
+            #expect(query.data == [1])
+            #expect(query.error == nil)
+            #expect(query.isLoading == false)
+        }
+    }
+
+    @Test("refetch: cacheFirst でデータがあっても取り直す")
+    func refetch() async {
+        await withTestInjection(configure: { store in
+            store.queryCache.numbers.data = [1]
+        }) {
+            let query = UseQuery(\.numbers)
+            await query.refetch { [2] }
+            #expect(query.data == [2])
+        }
+    }
+
+    @Test("途中の fetch の古い結果で、update した値を戻さない")
+    func updateDuringFetch() async {
+        await withTestInjection(configure: { store in _ = store.queryCache }) {
+            let query = UseQuery(\.numbers)
+            await query.fetch {
+                query.update([2])
+                return [1]
+            }
+            #expect(query.data == [2])
+            #expect(query.isLoading == false)
+        }
+    }
+
+    @Test("あとから始めた fetch の結果を、先に始めた fetch の結果で戻さない")
+    func overlappingFetches() async {
+        await withTestInjection(configure: { store in _ = store.queryCache }) {
+            let query = UseQuery(\.numbers, cachePolicy: .networkOnly)
+            await query.fetch {
+                await query.fetch { [2] }
+                #expect(query.isLoading)
+                return [1]
+            }
+            #expect(query.data == [2])
+            #expect(query.isLoading == false)
+        }
+    }
+
+    @Test("注入していなければ、アプリに1つのキャッシュを分け合う")
+    func sharedCacheByDefault() {
+        let query = UseQuery(\.[city: 1_000_001])
+        query.update("Kyoto")
+        #expect(UseQuery(\.[city: 1_000_001]).data == "Kyoto")
     }
 }

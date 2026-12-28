@@ -1,3 +1,6 @@
+import SwiftParser
+import SwiftSyntax
+import SwiftSyntaxMacroExpansion
 import SwiftSyntaxMacros
 import SwiftSyntaxMacrosTestSupport
 import XCTest
@@ -53,6 +56,10 @@ final class HookMacroTests: XCTestCase {
 
                 var binding: SwiftUI.Binding<Storage> {
                     $hookStorage
+                }
+
+                var storage: Storage {
+                    hookStorage
                 }
 
                 init(
@@ -157,6 +164,10 @@ final class HookMacroTests: XCTestCase {
                     $hookStorage
                 }
 
+                var storage: Storage {
+                    hookStorage
+                }
+
                 init(
                         user: User? = nil,
                         isLoading: Bool = false
@@ -220,6 +231,10 @@ final class HookMacroTests: XCTestCase {
 
                 var binding: SwiftUI.Binding<Storage> {
                     $hookStorage
+                }
+
+                var storage: Storage {
+                    hookStorage
                 }
 
                 init(
@@ -308,6 +323,10 @@ final class HookMacroTests: XCTestCase {
                     $hookStorage
                 }
 
+                var storage: Storage {
+                    hookStorage
+                }
+
                 init(
                         value: String
                 ) {
@@ -368,6 +387,10 @@ final class HookMacroTests: XCTestCase {
                     $hookStorage
                 }
 
+                public var storage: Storage {
+                    hookStorage
+                }
+
                 public init(
                         count: Int = 0
                 ) {
@@ -426,6 +449,10 @@ final class HookMacroTests: XCTestCase {
 
                 var binding: SwiftUI.Binding<Storage> {
                     $hookStorage
+                }
+
+                var storage: Storage {
+                    hookStorage
                 }
 
                 init(
@@ -503,6 +530,10 @@ final class HookMacroTests: XCTestCase {
 
                 var binding: SwiftUI.Binding<Storage> {
                     $hookStorage
+                }
+
+                var storage: Storage {
+                    hookStorage
                 }
 
                 init(
@@ -669,6 +700,10 @@ final class HookMacroTests: XCTestCase {
                     $hookStorage
                 }
 
+                var storage: Storage {
+                    hookStorage
+                }
+
                 @MainActor init(
                         isActive: Bool = false
                 ) {
@@ -680,6 +715,84 @@ final class HookMacroTests: XCTestCase {
             }
 
             extension UseCamera: DynamicProperty {
+            }
+            """,
+            macros: testMacros
+        )
+    }
+
+    // MARK: - 値のない let と var は init で受け取る
+
+    func testArguments() {
+        assertMacroExpansion(
+            """
+            @Hook
+            struct UseArticle {
+                private let id: Int
+                let onRead: () -> Void
+                let query = UseQuery()
+                static let limit: Int = 3
+                @Injected var server: Server
+                @HookState var isExpanded: Bool = false
+            }
+            """,
+            expandedSource: """
+            struct UseArticle {
+                private let id: Int
+                let onRead: () -> Void
+                let query = UseQuery()
+                static let limit: Int = 3
+                @Injected var server: Server
+                var isExpanded: Bool {
+                    @storageRestrictions(initializes: _hook_backing_isExpanded)
+                    init(initialValue) {
+                        _hook_backing_isExpanded = initialValue
+                    }
+                    get {
+                        hookStorage.isExpanded
+                    }
+                    nonmutating set {
+                        hookStorage.isExpanded = newValue
+                    }
+                }
+
+                private var _hook_backing_isExpanded: Bool
+
+                @Observable
+                final class Storage {
+                    var isExpanded: Bool
+                    init(
+                        isExpanded: Bool
+                    ) {
+                            self.isExpanded = isExpanded
+                    }
+                }
+
+                @SwiftUI.State private var hookStorage: Storage
+
+                var binding: SwiftUI.Binding<Storage> {
+                    $hookStorage
+                }
+
+                var storage: Storage {
+                    hookStorage
+                }
+
+                init(
+                        id: Int,
+                        onRead: @escaping () -> Void,
+                        isExpanded: Bool = false
+                ) {
+                    self.id = id
+                    self.onRead = onRead
+                    self.isExpanded = isExpanded
+                    _hookStorage = SwiftUI.State(initialValue: Storage(
+                            isExpanded: isExpanded
+                    ))
+                }
+            }
+
+            extension UseArticle: DynamicProperty {
             }
             """,
             macros: testMacros
@@ -733,6 +846,10 @@ final class HookMacroTests: XCTestCase {
                     $hookStorage
                 }
 
+                var storage: Storage {
+                    hookStorage
+                }
+
                 init(
                         name: String = ""
                 ) {
@@ -748,5 +865,42 @@ final class HookMacroTests: XCTestCase {
             """,
             macros: testMacros
         )
+    }
+
+    // MARK: - storage という名前の @HookState
+
+    func testHookStateNamedStorageKeepsUserProperty() {
+        let expanded = expand(
+            """
+            @Hook
+            struct UseDisk {
+                @HookState var storage: Int = 0
+            }
+            """
+        )
+        XCTAssertTrue(expanded.contains("var storage: Int {"))
+        XCTAssertFalse(expanded.contains("var storage: Storage {"))
+    }
+
+    func testArgumentNamedStorageKeepsUserProperty() {
+        let expanded = expand(
+            """
+            @Hook
+            struct UseDisk {
+                let storage: Int
+                @HookState var isFull: Bool = false
+            }
+            """
+        )
+        XCTAssertTrue(expanded.contains("let storage: Int"))
+        XCTAssertFalse(expanded.contains("var storage: Storage {"))
+    }
+
+    private func expand(_ source: String) -> String {
+        let file = Parser.parse(source: source)
+        let context = BasicMacroExpansionContext(
+            sourceFiles: [file: .init(moduleName: "Test", fullFilePath: "Test.swift")]
+        )
+        return file.expand(macros: testMacros, in: context).description
     }
 }

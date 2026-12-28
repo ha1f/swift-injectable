@@ -14,7 +14,27 @@ import SwiftUI
 ///     func increment() { count += 1 }
 /// }
 /// ```
-@attached(member, names: named(Storage), named(hookStorage), named(binding), named(init), arbitrary)
+/// 値のない `let` と `var` は、React の hook の引数のように、生成される init で受け取る:
+/// ```swift
+/// @Hook
+/// struct UseArticle {
+///     let id: Int
+///     @HookState var isExpanded: Bool = false
+/// }
+/// let article = UseArticle(id: 1)
+/// ```
+///
+/// 子の View と状態を分け合うときは、hook ではなく `storage` を渡す。
+/// hook は中に `@State` を持つので、そのまま渡すと子で別の状態になる:
+/// ```swift
+/// struct CounterLabel: View {
+///     let counter: UseCounter.Storage
+///     var body: some View { Text("\(counter.count)") }
+/// }
+///
+/// CounterLabel(counter: hook.storage)
+/// ```
+@attached(member, names: named(Storage), named(hookStorage), named(storage), named(binding), named(init), arbitrary)
 @attached(memberAttribute)
 @attached(extension, conformances: DynamicProperty)
 public macro Hook() = #externalMacro(
